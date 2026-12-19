@@ -1,0 +1,18 @@
+# llama.cpp launch parameters
+model: ~/models/FrogNano-4B-2609-Q4_K_M.gguf
+alias: frognano-4b
+host: 127.0.0.1
+port: 8081
+threads: 4
+threads_batch: 6
+ngl: 99
+ctx: 32768
+batch: 2048
+ubatch: 512
+flash_attn: on
+ctk: q8_0
+ctv: q8_0
+parallel: 1
+metrics: true
+extra: 
+bin: ~/llama.cpp-vulkan/build-vulkan/bin/llama-server

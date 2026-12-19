@@ -1,0 +1,805 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Smart Llama Dashboard</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+<style>
+  :root {
+    --bg0: #06080f;
+    --bg1: #0a0e18;
+    --panel: #0c111c;
+    --panel2: #0f1522;
+    --line: #1b2436;
+    --line2: #263247;
+    --ink: #cdd6e4;
+    --ink-dim: #6b7890;
+    --ink-faint: #46536a;
+    --cyan: #46c8e8;
+    --teal: #2dd4bf;
+    --amber: #f5a623;
+    --rose: #f45f7a;
+    --violet: #a78bfa;
+    --green: #4ade80;
+  }
+  html, body { background: var(--bg0); }
+  body {
+    color: var(--ink);
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    letter-spacing: .01em;
+  }
+  /* subtle scanline + grid backdrop */
+  body::before {
+    content: '';
+    position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    background-image:
+      linear-gradient(rgba(70,200,232,.035) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(70,200,232,.035) 1px, transparent 1px);
+    background-size: 28px 28px;
+  }
+  body::after {
+    content: '';
+    position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    background: radial-gradient(ellipse at 50% 0%, rgba(46,120,160,.10), transparent 60%);
+  }
+  .wrap { position: relative; z-index: 1; }
+
+  /* panel: square cornered, thin line, dark inset */
+  .panel-box {
+    background: linear-gradient(180deg, var(--panel2), var(--panel));
+    border: 1px solid var(--line);
+    border-radius: 2px;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.025), 0 10px 24px rgba(0,0,0,.35);
+  }
+  .panel-box:hover { border-color: var(--line2); }
+
+  .label {
+    font-size: 9px; text-transform: uppercase; letter-spacing: .14em;
+    color: var(--ink-dim); font-weight: 600;
+  }
+  .readout {
+    font-size: 26px; font-weight: 700; letter-spacing: -.02em; color: #eef4ff;
+    line-height: 1.05; font-variant-numeric: tabular-nums;
+  }
+  .readout-sm { font-size: 15px; font-weight: 600; color: #dbe6f8; font-variant-numeric: tabular-nums; }
+  .readout-unit { font-size: 10px; font-weight: 600; color: var(--ink-dim); margin-left: 3px; letter-spacing: .06em; }
+  .delta-up { color: var(--green); font-size: 10px; font-weight: 600; }
+  .delta-down { color: var(--rose); font-size: 10px; font-weight: 600; }
+  .delta-neutral { color: var(--ink-dim); font-size: 10px; }
+
+  .chip {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-size: 9px; text-transform: uppercase; letter-spacing: .12em; font-weight: 700;
+    padding: 3px 8px; border-radius: 999px; border: 1px solid var(--line2);
+    color: var(--ink-dim); background: rgba(255,255,255,.02);
+  }
+  .chip-ok { color: var(--green); border-color: rgba(74,222,128,.35); background: rgba(74,222,128,.08); }
+  .chip-warn { color: var(--amber); border-color: rgba(245,166,35,.35); background: rgba(245,166,35,.08); }
+  .chip-bad { color: var(--rose); border-color: rgba(244,95,122,.35); background: rgba(244,95,122,.08); }
+  .chip-cy { color: var(--cyan); border-color: rgba(70,200,232,.35); background: rgba(70,200,232,.08); }
+
+  /* tabs: industrial toggle strip */
+  .tabbtn {
+    font-size: 10px; text-transform: uppercase; letter-spacing: .14em; font-weight: 700;
+    padding: 8px 14px; border: 1px solid var(--line); border-radius: 2px;
+    background: var(--panel); color: var(--ink-dim); cursor: pointer;
+    transition: all .12s ease;
+  }
+  .tabbtn:hover { color: var(--ink); border-color: var(--line2); }
+  .tabbtn.tab-active {
+    color: #06121a; background: var(--cyan); border-color: var(--cyan);
+    box-shadow: 0 0 12px rgba(70,200,232,.35);
+  }
+
+  /* buttons */
+  .btn {
+    font-size: 10px; text-transform: uppercase; letter-spacing: .12em; font-weight: 700;
+    padding: 8px 14px; border: 1px solid var(--line2); border-radius: 2px;
+    background: var(--panel2); color: var(--ink); cursor: pointer; transition: all .12s;
+  }
+  .btn:hover { border-color: var(--cyan); color: var(--cyan); }
+  .btn-ok { border-color: rgba(74,222,128,.45); color: var(--green); }
+  .btn-ok:hover { background: rgba(74,222,128,.12); }
+  .btn-warn { border-color: rgba(245,166,35,.45); color: var(--amber); }
+  .btn-warn:hover { background: rgba(245,166,35,.12); }
+  .btn-bad { border-color: rgba(244,95,122,.45); color: var(--rose); }
+  .btn-bad:hover { background: rgba(244,95,122,.12); }
+  .btn-cy { border-color: rgba(70,200,232,.45); color: var(--cyan); }
+  .btn-cy:hover { background: rgba(70,200,232,.12); }
+  .btn-vi { border-color: rgba(167,139,250,.45); color: var(--violet); }
+  .btn-vi:hover { background: rgba(167,139,250,.12); }
+
+  /* inputs */
+  .inp, select.inp, textarea.inp {
+    background: #080c14; border: 1px solid var(--line); border-radius: 2px;
+    color: var(--ink); font-family: inherit; font-size: 11px; padding: 6px 8px;
+    outline: none;
+  }
+  .inp:focus { border-color: var(--cyan); box-shadow: 0 0 0 1px rgba(70,200,232,.25); }
+
+  /* progress bar */
+  .pbar { height: 4px; background: #0a1019; border-radius: 2px; overflow: hidden; }
+  .pbar > i { display: block; height: 100%; border-radius: 2px; transition: width .5s ease; }
+
+  .logbox { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10.5px; line-height: 1.55; }
+  .logbox::-webkit-scrollbar { width: 6px; }
+  .logbox::-webkit-scrollbar-thumb { background: #22304a; border-radius: 3px; }
+
+  /* blinking live dot */
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.25} }
+  .dot-live { animation: blink 1.6s infinite; }
+
+  table.hud { width: 100%; border-collapse: collapse; }
+  table.hud th { font-size: 9px; text-transform: uppercase; letter-spacing: .12em; color: var(--ink-dim); text-align: left; padding: 5px 8px; border-bottom: 1px solid var(--line); }
+  table.hud td { font-size: 11px; padding: 6px 8px; border-bottom: 1px dashed var(--line); color: var(--ink); font-variant-numeric: tabular-nums; }
+
+  .glow-cy { text-shadow: 0 0 14px rgba(70,200,232,.45); }
+  .sep { height: 1px; background: var(--line); margin: 12px 0; }
+
+  /* corner ticks on panels */
+  .ticks { position: relative; }
+  .ticks::before, .ticks::after {
+    content: ''; position: absolute; width: 6px; height: 6px; opacity: .55;
+  }
+  .ticks::before { top: -1px; left: -1px; border-top: 1px solid var(--cyan); border-left: 1px solid var(--cyan); }
+  .ticks::after { bottom: -1px; right: -1px; border-bottom: 1px solid var(--cyan); border-right: 1px solid var(--cyan); }
+</style>
+</head>
+<body class="min-h-screen text-slate-100">
+<div class="wrap max-w-7xl mx-auto px-3 sm:px-4 py-4">
+
+  <!-- Header -->
+  <header class="flex flex-wrap items-center justify-between gap-3 mb-4">
+    <div class="flex items-center gap-3">
+      <div class="w-9 h-9 flex items-center justify-center border border-[#263247] bg-[#0c111c]" style="border-radius:2px">
+        <i class="fas fa-microchip text-[#46c8e8]"></i>
+      </div>
+      <div>
+        <h1 class="text-base sm:text-lg font-bold tracking-wide text-[#eef4ff]">SMART LLAMA <span class="text-[#46c8e8]">DASHBOARD</span></h1>
+        <p class="text-[9px] uppercase tracking-[.18em] text-[#6b7890]">llama.cpp · vulkan · local inference</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-3">
+      <span id="statusBadge" class="chip">Checking...</span>
+      <span id="uptime" class="text-[10px] text-[#46536a]"></span>
+    </div>
+  </header>
+
+  <!-- Tabs -->
+  <nav id="tabbar" class="flex flex-wrap gap-1.5 mb-4">
+    <button data-tab="overview" class="tabbtn"><i class="fas fa-gauge-high mr-1.5"></i>Overview</button>
+    <button data-tab="control" class="tabbtn"><i class="fas fa-power-off mr-1.5"></i>Control</button>
+    <button data-tab="models" class="tabbtn"><i class="fas fa-cube mr-1.5"></i>Models</button>
+    <button data-tab="config" class="tabbtn"><i class="fas fa-sliders mr-1.5"></i>Config</button>
+    <button data-tab="benchmark" class="tabbtn"><i class="fas fa-flask mr-1.5"></i>Benchmark</button>
+    <button data-tab="logs" class="tabbtn"><i class="fas fa-terminal mr-1.5"></i>Logs</button>
+  </nav>
+
+  <!-- Top stats -->
+  <div data-panel="overview" class="panel hidden">
+  <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
+    <div class="panel-box ticks p-3 sm:p-4">
+      <div class="flex justify-between items-start mb-4">
+        <div>
+          <p class="label">Server</p>
+          <p id="serverStatusText" class="readout glow-cy mt-1">—</p>
+        </div>
+        <div id="statusIcon" class="card-icon bg-[#46c8e8]/10 text-[#46c8e8] border border-[#1b2436]"><i class="fas fa-server"></i></div>
+      </div>
+      <p class="text-[10px] text-[#6b7890]">PID: <span id="pidValue">—</span></p>
+      <p id="healthText" class="text-[10px] text-[#6b7890] mt-1">Health: —</p>
+    </div>
+
+    <div class="panel-box ticks p-3 sm:p-4">
+      <div class="flex justify-between items-start mb-4">
+        <div>
+          <p class="label">RAM</p>
+          <p id="ramUsage" class="readout glow-cy mt-1">—</p>
+        </div>
+        <div class="card-icon bg-[#46c8e8]/10 text-[#46c8e8] border border-[#1b2436]"><i class="fas fa-memory"></i></div>
+      </div>
+      <div class="pbar w-full">
+        <i id="ramBar" class="bg-[#46c8e8]" style="width:0%"></i>
+      </div>
+      <p id="ramTotal" class="text-[10px] text-[#6b7890] mt-2">Total: —</p>
+    </div>
+
+    <div class="panel-box ticks p-3 sm:p-4">
+      <div class="flex justify-between items-start mb-4">
+        <div>
+          <p class="label">Throughput</p>
+          <p id="tpsGen" class="readout glow-cy mt-1">— t/s</p>
+        </div>
+        <div class="card-icon bg-[#a78bfa]/10 text-[#a78bfa] border border-[#1b2436]"><i class="fas fa-bolt"></i></div>
+      </div>
+      <p class="text-[10px] text-[#6b7890]">Generation</p>
+      <p id="tpsPrompt" class="text-[10px] text-[#6b7890] mt-1">Prompt: — t/s</p>
+      <p id="serverRss" class="text-[10px] text-[#6b7890] mt-1">Server RSS: —</p>
+    </div>
+
+    <div class="panel-box ticks p-3 sm:p-4">
+      <div class="flex justify-between items-start mb-4">
+        <div>
+          <p class="label">Device temp</p>
+          <p id="tempValue" class="readout glow-cy mt-1">—°C</p>
+        </div>
+        <div class="card-icon bg-[#f45f7a]/10 text-[#f45f7a] border border-[#1b2436]"><i class="fas fa-temperature-high"></i></div>
+      </div>
+      <p id="batteryValue" class="text-[10px] text-[#6b7890]">Battery: —</p>
+      <p id="gpuValue" class="text-[10px] text-[#6b7890] mt-1">CPU: —</p>
+    </div>
+  </section>
+</div>
+
+  <!-- Controls -->
+  <div data-panel="control" class="panel hidden">
+<section class="panel-box ticks p-3 sm:p-4 mb-4">
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <h2 class="text-[11px] font-bold uppercase tracking-[.16em] text-[#9fb0c8]">Controls</h2>
+      <div class="flex flex-wrap gap-2">
+        <button onclick="doAction('start')" class="btn btn-ok"><i class="fas fa-play mr-2"></i>Start</button>
+        <button onclick="doAction('stop')" class="btn btn-warn"><i class="fas fa-stop mr-2"></i>Stop</button>
+        <button onclick="doAction('restart')" class="btn btn-cy"><i class="fas fa-sync mr-2"></i>Restart</button>
+        <button onclick="doAction('force-stop')" class="btn btn-bad"><i class="fas fa-ban mr-2"></i>Force Stop</button>
+      </div>
+    </div>
+    <p id="actionFeedback" class="text-[10px] text-[#6b7890] mt-3 h-4"></p>
+  </section>
+</div>
+
+
+  <!-- Models -->
+  <div data-panel="models" class="panel hidden">
+<section class="panel-box ticks p-3 sm:p-4 mb-4">
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+      <h2 class="text-[11px] font-bold uppercase tracking-[.16em] text-[#9fb0c8]"><i class="fas fa-cube text-indigo-400 mr-2"></i>Modelli disponibili</h2>
+      <div class="flex gap-2">
+        <button onclick="loadModels()" class="btn"><i class="fas fa-rotate mr-1"></i>Refresh</button>
+      </div>
+    </div>
+    <div id="modelsList" class="grid grid-cols-1 md:grid-cols-2 gap-2 text-sm"></div>
+    <p class="text-[10px] text-[#6b7890] mt-3">Cartella: <code>~/models</code></p>
+  </section>
+</div>
+
+  <!-- Config -->
+  <div data-panel="config" class="panel hidden">
+<section class="panel-box ticks p-3 sm:p-4 mb-4">
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+      <h2 class="text-[11px] font-bold uppercase tracking-[.16em] text-[#9fb0c8]"><i class="fas fa-sliders text-emerald-400 mr-2"></i>Parametri di avvio (config.yaml)</h2>
+      <div class="flex flex-wrap gap-2">
+        <button onclick="saveConfig()" class="btn btn-ok"><i class="fas fa-save mr-1"></i>Salva</button>
+        <button onclick="downloadConfig()" class="btn"><i class="fas fa-download mr-1"></i>Scarica YAML</button>
+        <label class="btn cursor-pointer"><i class="fas fa-upload mr-1"></i>Carica YAML
+          <input type="file" id="yamlUpload" accept=".yaml,.yml,text/yaml" class="hidden" onchange="uploadYaml(event)">
+        </label>
+      </div>
+    </div>
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div>
+        <label class="text-[10px] text-[#6b7890]">YAML raw</label>
+        <textarea id="yamlEditor" spellcheck="false" class="inp w-full h-72 mt-1 p-2 logbox text-slate-200 resize-y"></textarea>
+        <p id="configMsg" class="text-[10px] text-[#6b7890] mt-2 h-4"></p>
+      </div>
+      <div>
+        <label class="text-[10px] text-[#6b7890]">Parametri (modifica rapida)</label>
+        <div id="configForm" class="grid grid-cols-2 gap-2 mt-1 text-sm"></div>
+      </div>
+    </div>
+
+    <div class="mt-5">
+      <h3 class="text-[10px] font-bold uppercase tracking-[.16em] text-[#6b7890] mb-2">Config salvate</h3>
+      <div id="configsList" class="flex flex-wrap gap-2 text-xs"></div>
+      <div class="flex gap-2 mt-2">
+        <input id="configSaveName" placeholder="nome config (es. fast-4k)" class="inp flex-1 max-w-xs">
+        <button onclick="saveConfigAs()" class="btn btn-cy"><i class="fas fa-plus mr-1"></i>Salva come</button>
+      </div>
+    </div>
+  </section>
+</div>
+
+  <!-- Benchmark -->
+  <div data-panel="benchmark" class="panel hidden">
+<section class="panel-box ticks p-3 sm:p-4 mb-4">
+    <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+      <h2 class="text-[11px] font-bold uppercase tracking-[.16em] text-[#9fb0c8]"><i class="fas fa-gauge-high text-fuchsia-400 mr-2"></i>Benchmark</h2>
+      <span id="benchBadge" class="text-[10px] text-[#6b7890]"></span>
+    </div>
+    <div class="grid grid-cols-1 md:grid-cols-4 gap-3">
+      <div class="md:col-span-2">
+        <label class="text-[10px] text-[#6b7890]">Prompt</label>
+        <textarea id="benchPrompt" class="inp w-full mt-1 p-2 h-20">Write a short haiku about the sea.</textarea>
+      </div>
+      <div>
+        <label class="text-[10px] text-[#6b7890]">max_tokens</label>
+        <input id="benchMaxTokens" type="number" min="1" max="4096" value="128" class="inp w-full mt-1">
+      </div>
+      <div>
+        <label class="text-[10px] text-[#6b7890]">iterazioni</label>
+        <input id="benchIterations" type="number" min="1" max="20" value="1" class="inp w-full mt-1">
+      </div>
+    </div>
+    <div class="flex items-center gap-3 mt-3">
+      <button onclick="runBenchmark()" class="btn btn-vi"><i class="fas fa-play mr-2"></i>Esegui benchmark</button>
+      <span id="benchStatus" class="text-[10px] text-[#6b7890]"></span>
+    </div>
+    <div id="benchResults" class="mt-4 text-sm"></div>
+  </section>
+</div>
+
+  <!-- Charts -->
+  <div data-panel="overview" class="panel hidden">
+  <section class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+    <div class="panel-box ticks p-3 sm:p-4">
+      <h3 class="text-[10px] font-bold uppercase tracking-[.16em] text-[#6b7890] mb-2"><i class="fas fa-chart-line text-cyan-400 mr-2"></i>RAM usage</h3>
+      <div class="h-48"><canvas id="ramChart"></canvas></div>
+    </div>
+    <div class="panel-box ticks p-3 sm:p-4">
+      <h3 class="text-[10px] font-bold uppercase tracking-[.16em] text-[#6b7890] mb-2"><i class="fas fa-gauge-high text-fuchsia-400 mr-2"></i>Tokens / second</h3>
+      <div class="h-48"><canvas id="tpsChart"></canvas></div>
+    </div>
+  </section>
+</div>
+
+  <!-- Logs -->
+  <div data-panel="logs" class="panel hidden">
+<section class="panel-box ticks p-3 sm:p-4 mb-4">
+    <div class="flex items-center justify-between mb-3">
+      <h2 class="text-[11px] font-bold uppercase tracking-[.16em] text-[#9fb0c8]"><i class="fas fa-terminal text-emerald-400 mr-2"></i>Server logs</h2>
+      <div class="flex items-center gap-2">
+        <label class="text-[10px] text-[#6b7890]">lines</label>
+        <select id="logLines" onchange="refreshLogs()" class="inp px-2 py-1">
+          <option>100</option><option selected>200</option><option>500</option><option>1000</option>
+        </select>
+        <button onclick="refreshLogs()" class="btn"><i class="fas fa-rotate mr-1"></i>Refresh</button>
+      </div>
+    </div>
+    <div id="logsBox" class="logbox bg-[#05080f] border border-[#1b2436] p-3 h-80 overflow-auto whitespace-pre-wrap text-[#9fb0c8]"></div>
+  </section>
+</div>
+</div>
+
+<script>
+const state = {
+  lastAction: 0,
+  ram: [], tpsGen: [], tpsPrompt: [], labels: []
+};
+const MAX_POINTS = 30;
+
+let ramChart, tpsChart;
+function initCharts() {
+  const common = {
+    responsive: true,
+    maintainAspectRatio: false,
+    animation: { duration: 300 },
+    plugins: { legend: { labels: { color: '#6b7890', boxWidth: 8, font: { size: 9 } } } },
+    scales: {
+      x: { display: false, grid: { color: 'rgba(40,55,80,.55)' } },
+      y: { grid: { color: 'rgba(40,55,80,.55)' }, ticks: { color: '#46536a', font: { size: 9 } } }
+    }
+  };
+  ramChart = new Chart(document.getElementById('ramChart'), {
+    type: 'line',
+    data: { labels: [], datasets: [
+      { label: 'Used MB', data: [], borderColor: '#46c8e8', backgroundColor: 'rgba(70,200,232,.10)', fill: true, tension: .35, pointRadius: 0 }
+    ]},
+    options: common
+  });
+  tpsChart = new Chart(document.getElementById('tpsChart'), {
+    type: 'line',
+    data: { labels: [], datasets: [
+      { label: 'Generation t/s', data: [], borderColor: '#a78bfa', backgroundColor: 'rgba(167,139,250,.10)', fill: true, tension: .35, pointRadius: 0 },
+      { label: 'Prompt t/s', data: [], borderColor: '#2dd4bf', tension: .35, pointRadius: 0 }
+    ]},
+    options: common
+  });
+}
+
+function fmt(v, suffix='', digits=1) {
+  if (v === null || v === undefined || Number.isNaN(Number(v))) return '—';
+  return Number(v).toFixed(digits) + suffix;
+}
+
+let statusCache = { running: false };
+let startedAt = null;
+
+function updateStatus(st) {
+  statusCache = st;
+  const badge = document.getElementById('statusBadge');
+  const text = document.getElementById('serverStatusText');
+  const icon = document.getElementById('statusIcon');
+  const health = document.getElementById('healthText');
+  const pid = document.getElementById('pidValue');
+  if (st.running) {
+    if (!startedAt) startedAt = Date.now();
+    badge.className = 'chip chip-ok';
+    badge.innerHTML = '<i class="fas fa-circle dot-live"></i>Running';
+    text.textContent = 'Online';
+    icon.className = 'card-icon bg-[#4ade80]/10 text-[#4ade80] border border-[#1b2436]';
+    icon.innerHTML = '<i class="fas fa-circle-check"></i>';
+    pid.textContent = st.pid ?? '—';
+  } else {
+    startedAt = null;
+    badge.className = 'chip chip-bad';
+    badge.innerHTML = '<i class="fas fa-circle"></i>Stopped';
+    text.textContent = 'Offline';
+    icon.className = 'card-icon bg-[#f45f7a]/10 text-[#f45f7a] border border-[#1b2436]';
+    icon.innerHTML = '<i class="fas fa-power-off"></i>';
+    pid.textContent = '—';
+    health.textContent = 'Health: —';
+  }
+}
+
+function updateStats(data) {
+  updateStatus(data.status);
+  const s = data.system || {};
+  document.getElementById('ramUsage').textContent = fmt(s.ramUsedMb, ' MB', 0);
+  document.getElementById('ramBar').style.width = (s.ramPct ?? 0) + '%';
+  document.getElementById('ramTotal').textContent = `Total: ${fmt(s.ramTotalMb, ' MB', 0)} • ${fmt(s.ramPct, '%')}`;
+
+  const gen = (data.tps?.generation !== null && data.tps?.generation !== undefined && Number(data.tps.generation) > 0) ? data.tps.generation : null;
+  const prm = (data.tps?.prompt !== null && data.tps?.prompt !== undefined && Number(data.tps.prompt) > 0) ? data.tps.prompt : null;
+  document.getElementById('tpsGen').textContent = gen === null ? 'idle' : fmt(gen, ' t/s');
+  document.getElementById('tpsPrompt').textContent = 'Prompt: ' + (prm === null ? 'idle' : fmt(prm, ' t/s'));
+  const devTemp = (s.deviceTempC !== null && s.deviceTempC !== undefined) ? s.deviceTempC : s.cpuTempC;
+  document.getElementById('tempValue').textContent = fmt(devTemp, '°C');
+  const battParts = ['Battery: ' + fmt(s.batteryPct, '%', 0)];
+  if (s.batteryStatus) battParts.push(s.batteryStatus.toLowerCase());
+  document.getElementById('batteryValue').textContent = battParts.join(' • ');
+  const hs = data.health?.status || data.health?.error?.message || (data.status.running ? 'starting' : '—');
+  document.getElementById('healthText').textContent = 'Health: ' + hs;
+
+  document.getElementById('gpuValue').textContent = 'CPU: ' + fmt(s.cpuPct, '%');
+  const rss = document.getElementById('serverRss');
+  if (rss) rss.textContent = 'Server RSS: ' + fmt(s.serverRssMb, ' MB', 0);
+
+  const label = new Date().toLocaleTimeString();
+  state.labels.push(label);
+  state.ram.push(s.ramUsedMb ?? 0);
+  state.tpsGen.push(Number(data.tps?.generation) || 0);
+  state.tpsPrompt.push(Number(data.tps?.prompt) || 0);
+  while (state.labels.length > MAX_POINTS) {
+    state.labels.shift(); state.ram.shift(); state.tpsGen.shift(); state.tpsPrompt.shift();
+  }
+  ramChart.data.labels = [...state.labels];
+  ramChart.data.datasets[0].data = [...state.ram];
+  ramChart.update();
+  tpsChart.data.labels = [...state.labels];
+  tpsChart.data.datasets[0].data = [...state.tpsGen];
+  tpsChart.data.datasets[1].data = [...state.tpsPrompt];
+  tpsChart.update();
+}
+
+async function refreshStats() {
+  try {
+    const r = await fetch('/api/stats', { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const data = await r.json();
+    updateStats(data);
+  } catch (e) {
+    console.error(e);
+  }
+}
+
+async function refreshLogs() {
+  try {
+    const lines = document.getElementById('logLines').value;
+    const r = await fetch('/api/logs?lines=' + lines, { cache: 'no-store' });
+    const text = await r.text();
+    const box = document.getElementById('logsBox');
+    const atBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 40;
+    box.textContent = text || 'Nessun log disponibile.';
+    if (atBottom) box.scrollTop = box.scrollHeight;
+  } catch (e) {}
+}
+
+async function doAction(action) {
+  const fb = document.getElementById('actionFeedback');
+  fb.textContent = `Esecuzione: ${action}...`;
+  try {
+    const r = await fetch('/api/action', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action })
+    });
+    const j = await r.json();
+    if (!r.ok) throw new Error(j.error || 'Errore');
+    fb.textContent = `Comando '${action}' inviato ✓`;
+    setTimeout(refreshStats, 1500);
+  } catch (e) {
+    fb.textContent = 'Errore: ' + e.message;
+  }
+}
+
+setInterval(() => {
+  if (startedAt) {
+    const s = Math.floor((Date.now() - startedAt) / 1000);
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+    document.getElementById('uptime').textContent = `Uptime ${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(sec).padStart(2,'0')}`;
+  } else {
+    document.getElementById('uptime').textContent = '';
+  }
+}, 1000);
+
+
+// ---------- Models ----------
+async function loadModels() {
+  try {
+    const r = await fetch('/api/models');
+    const d = await r.json();
+    const box = document.getElementById('modelsList');
+    if (!d.models || !d.models.length) {
+      box.innerHTML = '<div class="text-[10px] text-[#46536a]">Nessun modello .gguf in ~/models</div>';
+      return;
+    }
+    box.innerHTML = d.models.map(m => `
+      <div class="flex items-center justify-between bg-[#0a0f1a] border border-[#1b2436] px-3 py-2">
+        <div class="truncate">
+          <div class="text-[#dbe6f8] text-[11px] truncate" title="${m.name}"><i class="fas fa-file mr-2 text-indigo-400"></i>${m.name}</div>
+          <div class="text-[10px] text-[#6b7890]">${m.sizeGb} GB${m.symlink ? ' • symlink' : ''}${d.current && d.current.endsWith(m.name) ? ' • <span class="text-[#4ade80]">in uso</span>' : ''}</div>
+        </div>
+        <button onclick="useModel('${m.name.replace(/'/g, "\\'")}')" class="btn btn-cy shrink-0 ml-3">Usa</button>
+      </div>`).join('');
+  } catch (e) { console.error(e); }
+}
+
+async function useModel(name) {
+  try {
+    const r = await fetch('/api/config');
+    const d = await r.json();
+    const cfg = d.config || {};
+    cfg.model = '~/models/' + name;
+    cfg.alias = name.replace(/\.gguf$/i, '');
+    await fetch('/api/config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ config: cfg }) });
+    document.getElementById('configMsg').textContent = `Modello impostato: ${name} (riavvia il server)`;
+    await loadConfig();
+    await loadModels();
+  } catch (e) { console.error(e); }
+}
+
+// ---------- Config ----------
+let currentConfig = {};
+const CONFIG_FIELDS = [
+  ['model', 'Modello'], ['alias', 'Alias'], ['host', 'Host'], ['port', 'Porta'],
+  ['threads', 'Threads'], ['threads_batch', 'Threads batch'], ['ngl', 'GPU layers'],
+  ['ctx', 'Context'], ['batch', 'Batch'], ['ubatch', 'UBatch'], ['flash_attn', 'Flash attn'],
+  ['ctk', 'Cache K'], ['ctv', 'Cache V'], ['parallel', 'Parallel'], ['metrics', 'Metrics'],
+  ['extra', 'Extra args']
+];
+
+async function loadConfig() {
+  try {
+    const r = await fetch('/api/config');
+    const d = await r.json();
+    currentConfig = d.config || {};
+    document.getElementById('yamlEditor').value = d.yaml || '';
+    renderConfigForm(currentConfig);
+    renderConfigs(d.configs || []);
+  } catch (e) { console.error(e); }
+}
+
+function renderConfigForm(cfg) {
+  const form = document.getElementById('configForm');
+  form.innerHTML = CONFIG_FIELDS.map(([k, label]) => {
+    const v = cfg[k] ?? '';
+    return `<label class="block"><span class="label">${label}</span>
+      <input data-key="${k}" value="${String(v).replace(/"/g, '&quot;')}" class="inp w-full mt-0.5"></label>`;
+  }).join('');
+  form.querySelectorAll('input').forEach(inp => {
+    inp.addEventListener('input', () => {
+      const yamlEl = document.getElementById('yamlEditor');
+      const lines = yamlEl.value.split('\n');
+      const key = inp.dataset.key;
+      let replaced = false;
+      for (let i = 0; i < lines.length; i++) {
+        if (new RegExp('^' + key + '\\s*:').test(lines[i])) { lines[i] = key + ': ' + inp.value; replaced = true; break; }
+      }
+      if (!replaced) lines.push(key + ': ' + inp.value);
+      yamlEl.value = lines.join('\n');
+    });
+  });
+}
+
+document.addEventListener('input', (e) => {
+  if (e.target.id === 'yamlEditor') {
+    const parsed = {};
+    for (const line of e.target.value.split('\n')) {
+      const t = line.replace(/\s+#.*$/, '').trim();
+      if (!t || t.startsWith('#')) continue;
+      const i = t.indexOf(':');
+      if (i > 0) parsed[t.slice(0, i).trim()] = t.slice(i + 1).trim().replace(/^["']|["']$/g, '');
+    }
+    currentConfig = parsed;
+    renderConfigForm(parsed);
+  }
+});
+
+async function saveConfig() {
+  const msg = document.getElementById('configMsg');
+  try {
+    const r = await fetch('/api/config', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ yaml: document.getElementById('yamlEditor').value })
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'errore');
+    msg.textContent = 'Config salvata ✓';
+    await loadConfig();
+  } catch (e) { msg.textContent = 'Errore: ' + e.message; }
+}
+
+function downloadConfig() {
+  window.location.href = '/api/config/download';
+}
+
+async function uploadYaml(ev) {
+  const file = ev.target.files[0];
+  if (!file) return;
+  const text = await file.text();
+  const msg = document.getElementById('configMsg');
+  ev.target.value = '';
+  try {
+    // send to server: parse YAML, apply to config.yaml, return normalized config
+    const r = await fetch('/api/config/upload', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ yaml: text })
+    });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'yaml non valido');
+    currentConfig = d.config || {};
+    // show normalized YAML in editor + refresh form fields
+    document.getElementById('yamlEditor').value = Object.entries(currentConfig).map(([k,v]) => k + ': ' + v).join('\n') + '\n';
+    renderConfigForm(currentConfig);
+    msg.textContent = `File caricato: ${file.name} ✓ — parametri aggiornati`;
+    await loadConfig();
+  } catch (e) {
+    msg.textContent = 'Errore caricamento: ' + e.message;
+  }
+}
+
+function renderConfigs(list) {
+  const box = document.getElementById('configsList');
+  if (!list.length) { box.innerHTML = '<span class="text-[#46536a]">Nessuna config salvata</span>'; return; }
+  box.innerHTML = list.map(c => `
+    <span class="inline-flex items-center gap-1 bg-[#0a0f1a] border border-[#1b2436] px-2 py-1">
+      <button onclick="loadConfigByName('${c.id}')" class="text-[#9fb0c8] hover:text-[#46c8e8]" title="${c.model || ''}">${c.id}</button>
+      <button onclick="deleteConfigByName('${c.id}')" class="text-[#f45f7a] hover:text-white ml-1" title="Elimina"><i class="fas fa-times"></i></button>
+    </span>`).join('');
+}
+
+async function saveConfigAs() {
+  const id = document.getElementById('configSaveName').value.trim();
+  if (!id) { document.getElementById('configMsg').textContent = 'Inserisci un nome'; return; }
+  const yaml = document.getElementById('yamlEditor').value;
+  try {
+    const r = await fetch('/api/config/save', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id, yaml }) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'errore');
+    document.getElementById('configMsg').textContent = `Config "${id}" salvata ✓`;
+    await loadConfig();
+  } catch (e) { document.getElementById('configMsg').textContent = 'Errore: ' + e.message; }
+}
+
+async function loadConfigByName(id) {
+  try {
+    const r = await fetch('/api/config/load', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) });
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error || 'errore');
+    document.getElementById('yamlEditor').value = d.yaml || '';
+    document.getElementById('configMsg').textContent = `Config "${id}" caricata e applicata ✓`;
+    await loadConfig();
+  } catch (e) { document.getElementById('configMsg').textContent = 'Errore: ' + e.message; }
+}
+
+async function deleteConfigByName(id) {
+  try {
+    await fetch('/api/config/delete', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id }) });
+    await loadConfig();
+  } catch (e) { console.error(e); }
+}
+
+// ---------- Benchmark ----------
+let benchPoll = null;
+
+async function runBenchmark() {
+  const status = document.getElementById('benchStatus');
+  const badge = document.getElementById('benchBadge');
+  const prompt = document.getElementById('benchPrompt').value;
+  const maxTokens = Number(document.getElementById('benchMaxTokens').value) || 128;
+  const iterations = Number(document.getElementById('benchIterations').value) || 1;
+  const r = await fetch('/api/benchmark', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ prompt, maxTokens, iterations })
+  });
+  const d = await r.json();
+  if (!r.ok) { status.textContent = 'Errore: ' + (d.error || r.status); return; }
+  status.textContent = 'Benchmark in corso...';
+  badge.innerHTML = '<i class="fas fa-circle-notch fa-spin mr-1"></i>running';
+  if (benchPoll) clearInterval(benchPoll);
+  benchPoll = setInterval(pollBenchmark, 1000);
+}
+
+async function pollBenchmark() {
+  try {
+    const r = await fetch('/api/benchmark/status');
+    const d = await r.json();
+    const status = document.getElementById('benchStatus');
+    const badge = document.getElementById('benchBadge');
+    if (d.running) {
+      status.textContent = `In corso... (${Math.round((Date.now() - d.startedAt) / 1000)}s)`;
+      return;
+    }
+    clearInterval(benchPoll); benchPoll = null;
+    status.textContent = d.error ? ('Errore: ' + d.error) : 'Completato ✓';
+    badge.textContent = '';
+    renderBenchmark(d);
+  } catch (e) { console.error(e); }
+}
+
+function renderBenchmark(d) {
+  const box = document.getElementById('benchResults');
+  if (!d || !d.results) { box.innerHTML = ''; return; }
+  let html = '';
+  if (d.summary) {
+    html += `<div class="grid grid-cols-3 gap-3 mb-3">
+      <div class="bg-[#0a0f1a] border border-[#1b2436] p-3"><div class="label">Gen t/s (media)</div><div class="readout-sm text-[#a78bfa]">${d.summary.avgGenTps}</div></div>
+      <div class="bg-[#0a0f1a] border border-[#1b2436] p-3"><div class="label">Prompt t/s (media)</div><div class="readout-sm text-[#46c8e8]">${d.summary.avgPromptTps ?? '—'}</div></div>
+      <div class="bg-[#0a0f1a] border border-[#1b2436] p-3"><div class="label">Durata media</div><div class="readout-sm text-[#2dd4bf]">${d.summary.avgElapsedMs} ms</div></div>
+    </div>`;
+  }
+  html += `<div class="overflow-auto"><table class="hud">
+    <thead><tr><th>#</th><th>Gen t/s</th><th>Prompt t/s</th><th>Tokens</th><th>Durata</th></tr></thead>
+    <tbody>${d.results.map(r => `<tr >
+      <td>${r.run}</td>
+      <td class="text-[#a78bfa]">${r.genTps ?? '—'}</td>
+      <td class="text-[#46c8e8]">${r.promptTps ?? '—'}</td>
+      <td>${r.genTokens ?? '—'} gen / ${r.promptTokens ?? '—'} prompt</td>
+      <td>${r.elapsedMs} ms</td>
+    </tr>`).join('')}</tbody></table></div>`;
+  box.innerHTML = html;
+}
+
+// ---------- Init extras ----------
+window.addEventListener('load', () => { loadModels(); loadConfig(); });
+
+
+// ---------- Tabs ----------
+function showTab(name) {
+  document.querySelectorAll('.panel').forEach(p => {
+    p.classList.toggle('hidden', p.dataset.panel !== name);
+  });
+  document.querySelectorAll('.tabbtn').forEach(b => {
+    const active = b.dataset.tab === name;
+    b.className = 'tabbtn' + (active ? ' tab-active' : '');
+  });
+  if (name === 'logs') refreshLogs();
+  if (name === 'models') loadModels();
+  if (name === 'config') loadConfig();
+  // resize charts when overview becomes visible
+  if (name === 'overview' && ramChart) { setTimeout(() => { ramChart.resize(); tpsChart.resize(); }, 50); }
+  try { location.hash = name; } catch {}
+  localStorage.setItem('sll_tab', name);
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  document.querySelectorAll('.tabbtn').forEach(b => b.addEventListener('click', () => showTab(b.dataset.tab)));
+  const h = (location.hash || '').replace('#', '');
+  const saved = localStorage.getItem('sll_tab') || '';
+  const initial = ['overview','control','models','config','benchmark','logs'].includes(h) ? h
+                : (['overview','control','models','config','benchmark','logs'].includes(saved) ? saved : 'overview');
+  showTab(initial);
+});
+
+document.addEventListener('DOMContentLoaded', () => {
+  initCharts();
+  refreshStats();
+  refreshLogs();
+  setInterval(refreshStats, 3000);
+  setInterval(refreshLogs, 2000);
+});
+</script>
+</body>
+</html>
